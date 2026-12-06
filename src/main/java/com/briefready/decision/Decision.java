@@ -65,4 +65,16 @@ public enum Decision {
     public String question() {
         return question;
     }
+
+    public static Decision fromLabel(String label) {
+        if (label == null) {
+            return null;
+        }
+        for (Decision decision : values()) {
+            if (decision.label.equalsIgnoreCase(label.trim())) {
+                return decision;
+            }
+        }
+        return null;
+    }
 }

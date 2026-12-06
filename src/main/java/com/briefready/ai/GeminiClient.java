@@ -19,13 +19,14 @@ import com.briefready.service.ReviewFailedException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
-
 @Component
 public class GeminiClient {
 
     private static final Logger log = LoggerFactory.getLogger(GeminiClient.class);
 
     private static final String BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
+
+    private static final int MAX_ATTEMPTS = 3;
 
     private static final String PROMPT_TEMPLATE = """
             You review project requests that freelancers receive from clients.
@@ -35,9 +36,10 @@ public class GeminiClient {
             For each decision below, return one finding:
             %s
             Status rules:
-            - CONFIRMED: the request clearly states this decision.
-            - UNCLEAR: the request touches on it but the wording is vague or open to more than one meaning.
+            - CONFIRMED: the request states this decision with a concrete, checkable detail, such as a specific date, a number, or a named page, feature or platform.
+            - UNCLEAR: the request touches on it but the wording is subjective, relative or open to more than one meaning. For example a style described only by an adjective, or a deadline that depends on when the text is read ("today", "soon") or on another event.
             - MISSING: the request does not mention it.
+            Judge by meaning, not by a fixed list of words.
 
             Quote rules:
             - For CONFIRMED and UNCLEAR, quote is a short phrase copied exactly, word for word, from the request.
@@ -46,7 +48,7 @@ public class GeminiClient {
 
             Note: one short sentence explaining the status.
 
-            Also list vague terms found in the request, such as modern, simple, clean, quickly, ASAP, user-friendly, nice, professional. For each give the term, the exact phrase from the request, and one short sentence on why it is vague.
+            Also list vague terms found in the request: any subjective or relative wording, for example modern, simple, quickly, mesmerizing, ASAP. For each give the term, the exact phrase from the request, and one short sentence on why it is vague.
 
             Return JSON only. Return exactly one finding per decision, using the decision label as topic.
             """;
@@ -100,7 +102,7 @@ public class GeminiClient {
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(10));
-        factory.setReadTimeout(Duration.ofSeconds(40));
+        factory.setReadTimeout(Duration.ofSeconds(30));
         this.restClient = RestClient.builder()
                 .baseUrl(BASE_URL)
                 .requestFactory(factory)
@@ -117,8 +119,6 @@ public class GeminiClient {
         String answer = extractText(reply);
         return parseAnswer(answer);
     }
-
-    private static final int MAX_ATTEMPTS = 3;
 
     private String askGemini(String requestText) {
         String body = writeBody(requestText);
@@ -172,6 +172,7 @@ public class GeminiClient {
             throw new ReviewFailedException("Interrupted while waiting.", ex);
         }
     }
+
     private Map<String, Object> buildBody(String requestText) {
         String systemPrompt = PROMPT_TEMPLATE.formatted(decisionLines());
         return Map.of(
